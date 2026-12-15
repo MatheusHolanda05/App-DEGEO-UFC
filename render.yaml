@@ -1,0 +1,34 @@
+# Blueprint do Render (https://render.com): cria a API no plano gratuito.
+# O banco PostgreSQL fica FORA do Render (Neon ou Supabase, gratuitos e sem expiracao),
+# porque o banco gratuito do Render e apagado apos ~30 dias.
+# Todas as variaveis marcadas com sync:false sao preenchidas por voce no painel do Render
+# (nunca no GitHub).
+services:
+  - type: web
+    name: degeo-api
+    runtime: docker
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    plan: free
+    healthCheckPath: /saude
+    envVars:
+      - key: DATABASE_URL        # endereco de conexao do Neon/Supabase
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PROFESSOR_INVITE_CODE
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: S3_BUCKET           # Cloudflare R2 (disco do Render gratuito nao e permanente)
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false

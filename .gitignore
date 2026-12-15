@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Segredos e dados reais - NUNCA commitar
+.env
+*.env
+*.keystore
+*.jks
+google-services.json
+*firebase*adminsdk*.json
+data/
+logs_atualizacoes.json
+
+# Backend local
+backend/*.db
+backend/uploads/
+backend/test_uploads/
+
+# Buildozer
+.buildozer/
+bin/
