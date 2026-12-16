@@ -20,19 +20,18 @@ def H(t):
 
 def test_fluxo_completo():
     with TestClient(app) as c:
-        # professor exige convite
+        # so professor tem conta, e exige convite
         base = {"nome": "Prof Teste", "email": "prof@ufc.br", "senha": "senha123", "tipo": "professor"}
         assert c.post("/auth/cadastro", json=base).status_code == 403
+        assert c.post("/auth/cadastro", json={**base, "tipo": "aluno", "codigo_convite": "convite123"}).status_code == 422
         r = c.post("/auth/cadastro", json={**base, "codigo_convite": "convite123", "disciplina": "Mineralogia"})
         assert r.status_code == 201
         prof = r.json()["token"]
         assert c.post("/auth/cadastro", json={**base, "codigo_convite": "convite123"}).status_code == 409
-        aluno = c.post("/auth/cadastro", json={"nome": "Aluno", "email": "a@alu.ufc.br", "senha": "abc123",
-                                               "tipo": "aluno"}).json()["token"]
         assert c.post("/auth/login", json={"email": "prof@ufc.br", "senha": "errada"}).status_code == 401
 
-        # aluno nao cria aula; professor cria com arquivo
-        assert c.post("/aulas", data={"titulo": "X"}, headers=H(aluno)).status_code == 403
+        # sem login: nao cria aula; com professor: cria com arquivo
+        assert c.post("/aulas", data={"titulo": "X"}).status_code == 401
         r = c.post("/aulas", data={"titulo": "Aula 1", "disciplina": "Mineralogia",
                                    "links": '[{"titulo":"Video","url":"https://youtu.be/x"}]'},
                    files=[("arquivos", ("slides.pdf", io.BytesIO(b"%PDF-1.4 conteudo"), "application/pdf"))],
@@ -40,25 +39,34 @@ def test_fluxo_completo():
         assert r.status_code == 201, r.text
         aula = r.json()
         assert aula["professor"] == "Prof Teste" and len(aula["arquivos"]) == 1 and len(aula["links"]) == 1
-        # extensao proibida
         r = c.post("/aulas", data={"titulo": "Mal"}, files=[("arquivos", ("a.exe", io.BytesIO(b"x"), "x/y"))],
                    headers=H(prof))
         assert r.status_code == 415
 
-        # aluno ve, baixa e comenta
-        assert len(c.get("/aulas", headers=H(aluno)).json()) == 1
-        assert c.get("/aulas").status_code == 401
-        d = c.get(f"/arquivos/{aula['arquivos'][0]['id']}", headers=H(aluno))
+        # qualquer pessoa (sem login) visualiza e baixa
+        assert len(c.get("/aulas").json()) == 1
+        assert c.get(f"/aulas/{aula['id']}").json()["titulo"] == "Aula 1"
+        d = c.get(f"/arquivos/{aula['arquivos'][0]['id']}")
         assert d.status_code == 200 and d.content.startswith(b"%PDF")
-        assert c.post(f"/aulas/{aula['id']}/comentarios", json={"comentario": "Ótima!"},
-                      headers=H(aluno)).status_code == 201
-        assert c.get(f"/aulas/{aula['id']}", headers=H(aluno)).json()["comentarios"][0]["nome_aluno"] == "Aluno"
+        assert [p["nome"] for p in c.get("/professores").json()] == ["Prof Teste"]
+        assert "email" not in c.get("/professores").json()[0]  # nao expoe e-mail
 
-        # outro professor nao edita aula alheia
+        # outro professor nao edita nem apaga aula alheia
         outro = c.post("/auth/cadastro", json={"nome": "Outro", "email": "o@ufc.br", "senha": "senha123",
                        "tipo": "professor", "codigo_convite": "convite123"}).json()["token"]
         assert c.delete(f"/aulas/{aula['id']}", headers=H(outro)).status_code == 403
-        assert len(c.get("/professores", headers=H(aluno)).json()) == 2
+        assert c.delete(f"/aulas/{aula['id']}").status_code == 401
+
+        # edicao pelo dono: acrescenta arquivo novo e a resposta ja o lista
+        r = c.put(f"/aulas/{aula['id']}", data={"titulo": "Aula 1a", "links": "[]", "remover_arquivos": "[]"},
+                  files=[("arquivos", ("extra.txt", io.BytesIO(b"x"), "text/plain"))], headers=H(prof))
+        assert r.status_code == 200 and sorted(a["nome"] for a in r.json()["arquivos"]) == ["extra.txt", "slides.pdf"]
+        aula = c.get(f"/aulas/{aula['id']}").json()
+
+        # edicao pelo dono: troca titulo e remove o arquivo
+        r = c.put(f"/aulas/{aula['id']}", data={"titulo": "Aula 1b", "links": "[]",
+                  "remover_arquivos": "[" + ",".join(str(a["id"]) for a in aula["arquivos"]) + "]"}, headers=H(prof))
+        assert r.status_code == 200 and r.json()["titulo"] == "Aula 1b" and r.json()["arquivos"] == []
 
         # recuperacao de senha
         assert c.post("/auth/recuperar-senha", json={"email": "naoexiste@x.com"}).status_code == 200
@@ -71,12 +79,12 @@ def test_fluxo_completo():
         assert c.post("/auth/redefinir-senha", json={"email": "prof@ufc.br", "codigo": codigo,
                                                       "nova_senha": "outra123"}).status_code == 400  # uso unico
         assert c.post("/auth/login", json={"email": "prof@ufc.br", "senha": "nova1234"}).status_code == 200
-        assert len(c.get("/aulas", headers=H(aluno)).json()) == 1  # aulas preservadas
+        assert len(c.get("/aulas").json()) == 1  # aulas preservadas
 
         # excluir aula e conta
         assert c.delete(f"/aulas/{aula['id']}", headers=H(prof)).status_code == 204
-        assert c.delete("/auth/me", headers=H(aluno)).status_code == 204
-        assert c.get("/auth/me", headers=H(aluno)).status_code == 401
+        assert c.delete("/auth/me", headers=H(outro)).status_code == 204
+        assert c.get("/auth/me", headers=H(outro)).status_code == 401
 
         # dispositivos / notificacoes
         assert c.post("/dispositivos", json={"token": "t" * 30}).status_code == 204

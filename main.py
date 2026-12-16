@@ -10,6 +10,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(os.path.dirname(__file__), 'services'))
 sys.path.append(os.path.join(os.path.dirname(__file__), 'utils'))
 
+from services.api_client import api
+
 # Telas do Aluno
 from screens.login import LoginScreen
 from screens.aluno import AlunoHomeScreen
@@ -51,8 +53,11 @@ class DegeoApp(App):
 
         Window.size = (360, 640) 
         
+        # Acorda o servidor (o plano gratuito dorme após 15 min) enquanto o usuário navega
+        api.aquecer()
+
         # ✅ ADICIONAR: Inicialização de serviços em background
-        self._inicializar_servicos_background() 
+        self._inicializar_servicos_background()
         
         return sm
 

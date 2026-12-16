@@ -12,7 +12,7 @@ from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 
-from utils.aulas_manager import AulasManager
+from utils.aulas_manager import AulasManager, arquivo_do_servidor, nome_para_exibir
 
 # Configurar logging
 logger = logging.getLogger('degeo_app')
@@ -331,35 +331,10 @@ class ProfessorCriarAulaScreen(Screen):
             # ✅ Processar arquivos
             # 1. Limpar a lista de arquivos selecionados desta sessão de edição
             self.arquivos_selecionados = []
-            # 2. Usar um conjunto (set) para rastrear caminhos já adicionados e evitar duplicatas
-            caminhos_adicionados = set()
-
-            # 3. Iterar pelos arquivos salvos na aula
+            # 2. Arquivos que já estão no servidor entram na lista como "srv:<id>:<nome>".
+            #    Ao salvar, o que sair desta lista é removido do servidor; caminhos locais são enviados.
             for arquivo_info in aula.get("arquivos", []):
-                caminho_relativo = arquivo_info.get("caminho", "")
-                if caminho_relativo:
-                    # 4. Construir o caminho absoluto completo para o arquivo no sistema de arquivos
-                    #    Isso junta o diretório do projeto -> pasta 'data' -> caminho relativo salvo
-                    #    NOTA: Usar self.aulas_manager.data_dir é mais robusto do que montar o caminho manualmente
-                    caminho_completo = os.path.abspath(os.path.join(self.aulas_manager.data_dir, caminho_relativo))
-                    
-                    # 5. Verificar se o arquivo REALMENTE existe no disco
-                    #    E se o caminho completo ainda não foi adicionado à lista desta sessão
-                    #    Isso evita problemas se o arquivo foi deletado manualmente OU se está duplicado no JSON
-                    if os.path.exists(caminho_completo) and caminho_completo not in caminhos_adicionados:
-                        # 6. Adicionar o CAMINHO COMPLETO ABSOLUTO à lista desta sessão de edição
-                        #    Este é o ponto CRÍTICO para garantir que operações de edição
-                        #    (excluir, adicionar novos) trabalhem com a lista correta.
-                        self.arquivos_selecionados.append(caminho_completo)
-                        # 7. Registrar o caminho como adicionado no conjunto de controle
-                        caminhos_adicionados.add(caminho_completo)
-                        logger.debug(f"[Preencher campos - Edição ID {aula.get('id')}] Arquivo existente e ÚNICO adicionado: {caminho_completo}")
-                    elif not os.path.exists(caminho_completo):
-                        # Opcional: Logar arquivos ausentes
-                        logger.warning(f"[Preencher campos - Edição ID {aula.get('id')}] Arquivo NÃO ENCONTRADO no disco: {caminho_completo}")
-                    elif caminho_completo in caminhos_adicionados:
-                         # Opcional: Logar arquivos duplicados ignorados
-                         logger.info(f"[Preencher campos - Edição ID {aula.get('id')}] Arquivo IGNORADO (duplicado): {caminho_completo}")
+                self.arquivos_selecionados.append(arquivo_do_servidor(arquivo_info))
             # --- FIM DA CORREÇÃO ---
             
             # ✅ Processar links (mantém a lógica existente)
@@ -452,7 +427,7 @@ class ProfessorCriarAulaScreen(Screen):
         for i, arquivo in enumerate(self.arquivos_selecionados):
             item_layout = BoxLayout(orientation='horizontal', size_hint_y=None, height=30)
             
-            nome_arquivo = os.path.basename(arquivo)
+            nome_arquivo = nome_para_exibir(arquivo)
             label_arquivo = Label(
                 text=nome_arquivo,
                 color=[0.05, 0.15, 0.35, 1],

@@ -113,7 +113,7 @@ class ProfessorVisualizarAulasScreen(Screen):
 
             if not aulas:
                 self.aulas_layout.add_widget(Label(
-                    text="Você ainda não criou nenhuma aula.",
+                    text=(self.aulas_manager.ultimo_erro or "Você ainda não criou nenhuma aula."),
                     color=[0.5, 0.5, 0.5, 1],
                     size_hint_y=None,
                     height=50

@@ -6,9 +6,7 @@ from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.clock import Clock
-import hashlib
-import json
-import os
+from services.api_client import api
 import logging
 
 logger = logging.getLogger('degeo_app')
@@ -18,6 +16,7 @@ class ProfessorNovaSenhaScreen(Screen):
         super(ProfessorNovaSenhaScreen, self).__init__(**kwargs)
         self.name = "professor_nova_senha"
         self.email = ""
+        self.codigo = ""
     
     def on_enter(self, *args):
         """Método chamado quando a tela é exibida"""
@@ -153,47 +152,9 @@ class ProfessorNovaSenhaScreen(Screen):
             self.mostrar_erro(mensagem)
     
     def alterar_senha_direto(self, email, nova_senha):
-        """Altera a senha diretamente no arquivo professores.json"""
-        try:
-            # Carrega os professores
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-            
-            logger.info(f"Tentando alterar senha no arquivo: {professores_file}")
-            
-            if not os.path.exists(professores_file):
-                return False, "Arquivo de professores não encontrado"
-            
-            with open(professores_file, 'r', encoding='utf-8') as f:
-                professores = json.load(f)
-            
-            logger.info(f"Carregados {len(professores)} professores")
-            
-            # Encontra o professor pelo email
-            professor_encontrado = False
-            for professor in professores:
-                if professor.get("email", "").lower() == email.lower():
-                    # Gera o hash da nova senha
-                    senha_hash = hashlib.sha256(nova_senha.encode()).hexdigest()
-                    professor["senha_hash"] = senha_hash
-                    professor_encontrado = True
-                    logger.info(f"Senha atualizada para: {email}")
-                    break
-            
-            if not professor_encontrado:
-                logger.error(f"Professor não encontrado: {email}")
-                return False, "Professor não encontrado"
-            
-            # Salva as alterações
-            with open(professores_file, 'w', encoding='utf-8') as f:
-                json.dump(professores, f, indent=2, ensure_ascii=False)
-            
-            logger.info("Arquivo de professores salvo com sucesso")
-            return True, "Senha alterada com sucesso!"
-            
-        except Exception as e:
-            logger.error(f"Erro ao alterar senha: {e}", exc_info=True)
-            return False, f"Erro ao alterar senha: {str(e)}"
-    
+        """Redefine a senha no servidor (exige o código de 6 dígitos já confirmado)"""
+        return api.redefinir_senha(email, self.codigo, nova_senha)
+
     def mostrar_erro(self, mensagem):
         """Mostra uma mensagem de erro"""
         from kivy.uix.popup import Popup

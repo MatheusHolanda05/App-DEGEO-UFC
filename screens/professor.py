@@ -106,7 +106,7 @@ class ProfessorHomeScreen(Screen):
         aulas = self.aulas_manager.obter_aulas()
         if not aulas:
             self.aulas_layout.add_widget(Label(
-                text="Nenhuma aula criada ainda",
+                text=(self.aulas_manager.ultimo_erro or "Nenhuma aula criada ainda"),
                 color=[0.5, 0.5, 0.5, 1],
                 size_hint_y=None,
                 height=50

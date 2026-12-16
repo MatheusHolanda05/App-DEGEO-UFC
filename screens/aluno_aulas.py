@@ -128,7 +128,7 @@ class AlunoAulasScreen(Screen):
 
             if not aulas:
                 self.aulas_layout.add_widget(Label(
-                    text="Nenhuma aula encontrada para este professor.",
+                    text=(self.aulas_manager.ultimo_erro or "Nenhuma aula encontrada para este professor."),
                     color=[0.5, 0.5, 0.5, 1],
                     size_hint_y=None,
                     height=50

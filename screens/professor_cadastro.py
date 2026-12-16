@@ -7,9 +7,7 @@ from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.uix.checkbox import CheckBox
 from kivy.clock import Clock
-import os
-import json
-import hashlib
+from services.api_client import api
 import logging
 import re
 
@@ -147,6 +145,25 @@ class ProfessorCadastroScreen(Screen):
             height=40
         )
         main_layout.add_widget(self.input_confirmar)
+
+        # Código de convite (só professores autorizados pelo departamento conseguem se cadastrar)
+        label_convite = Label(
+            text="Código de convite*",
+            color=[0.05, 0.15, 0.35, 1],
+            size_hint_y=None,
+            height=30,
+            halign='left'
+        )
+        main_layout.add_widget(label_convite)
+
+        self.input_convite = TextInput(
+            multiline=False,
+            password=True,
+            font_size=16,
+            size_hint_y=None,
+            height=40
+        )
+        main_layout.add_widget(self.input_convite)
 
         # ✅ CORREÇÃO: Adicionando as opções de gênero abaixo do campo "Confirmar Senha"
         # ✅ COM FUNDO PARA OS CHECKBOXES - IMPLEMENTAÇÃO CORRETA
@@ -311,35 +328,6 @@ class ProfessorCadastroScreen(Screen):
         regex = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
         return re.match(regex, email) is not None
 
-    def carregar_professores(self):
-        """Carrega a lista de professores do arquivo JSON"""
-        professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-        try:
-            if os.path.exists(professores_file):
-                with open(professores_file, 'r') as f:
-                    return json.load(f)
-            else:
-                return []
-        except Exception as e:
-            logger.error(f"Erro ao carregar professores: {str(e)}", exc_info=True)
-            return []
-
-    def salvar_professores(self, professores):
-        """Salva a lista de professores no arquivo JSON"""
-        try:
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-
-            # Cria o diretório se não existir
-            os.makedirs(os.path.dirname(professores_file), exist_ok=True)
-
-            with open(professores_file, "w") as f:
-                json.dump(professores, f, indent=2)
-
-            logger.info(f"Salvou {len(professores)} professores no arquivo")
-        except Exception as e:
-            logger.error(f"Erro ao salvar professores: {str(e)}", exc_info=True)
-            self.mostrar_erro("Erro ao salvar cadastro. Tente novamente.")
-
     def realizar_cadastro(self, instance):
         """Realiza o cadastro do professor"""
         nome = self.input_nome.text.strip()
@@ -375,33 +363,20 @@ class ProfessorCadastroScreen(Screen):
             self.mostrar_erro("Selecione um gênero")
             return
 
-        # Cria o hash da senha
-        senha_hash = hashlib.sha256(senha.encode()).hexdigest()
-
-        # Adiciona o novo professor
-        novo_professor = {
-            "id": str(hashlib.md5(email.encode()).hexdigest()),  # ID único baseado no email
-            "nome": nome,
-            "email": email,
-            "senha_hash": senha_hash,
-            # ✅ ADIÇÃO: Adicionar a disciplina aos dados do professor
-            "disciplina": disciplina, # ✅ NOVO
-            "genero": self.genero_selecionado,
-            "tipo": "professor"
-        }
-
-        # Carrega professores existentes
-        professores = self.carregar_professores()
-        
-        # Verifica se o email já existe
-        if any(p["email"] == email for p in professores):
-            self.mostrar_erro("Este email já está cadastrado")
+        convite = self.input_convite.text.strip()
+        if not convite:
+            self.mostrar_erro("Informe o código de convite fornecido pelo departamento")
             return
-            
-        # Adiciona o novo professor à lista
-        professores.append(novo_professor)
-        self.salvar_professores(professores)
 
+        # Cadastra no servidor (o servidor guarda a senha com criptografia)
+        sucesso, resultado = api.cadastrar_professor(
+            nome, email, senha, convite, disciplina=disciplina, genero=self.genero_selecionado
+        )
+        if not sucesso:
+            self.mostrar_erro(resultado)
+            return
+
+        api.logout()  # volta para o login para o professor entrar com a nova conta
         self.mostrar_sucesso("Cadastro realizado com sucesso!")
         self.voltar_para_login(instance)
 

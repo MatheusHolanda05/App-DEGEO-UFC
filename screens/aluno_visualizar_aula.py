@@ -1,6 +1,7 @@
 # screens/aluno_visualizar_aula.py
 import os
 import logging
+from services.api_client import api
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -123,16 +124,6 @@ class AlunoVisualizarAulaScreen(Screen):
             self.arquivos_layout.bind(minimum_height=self.arquivos_layout.setter('height'))
 
             for arquivo in self.aula["arquivos"]:
-                # Caminho completo do arquivo (ajustar conforme a estrutura real)
-                # CUIDADO: O caminho salvo em aulas.json é relativo a 'data'
-                # Exemplo salvo: "arquivos/1/nome_arquivo.txt"
-                # Caminho completo: C:\...\Aplicativo com python\data\arquivos\1\nome_arquivo.txt
-                caminho_relativo = arquivo.get("caminho", "")
-                if caminho_relativo:
-                    # Construir caminho absoluto relativo ao diretório do script
-                    caminho_completo = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", caminho_relativo))
-                else:
-                    caminho_completo = ""
 
                 btn_arquivo = Button(
                     text=arquivo["nome"],
@@ -143,7 +134,7 @@ class AlunoVisualizarAulaScreen(Screen):
                 )
                 # Vincula o clique à abertura do arquivo (implementar abrir_arquivo)
                 # Passa o caminho completo
-                btn_arquivo.bind(on_release=lambda instance, c=caminho_completo: self.abrir_arquivo(c))
+                btn_arquivo.bind(on_release=lambda instance, a=arquivo: self.abrir_arquivo(a))
                 self.arquivos_layout.add_widget(btn_arquivo)
 
             scroll_arquivos.add_widget(self.arquivos_layout)
@@ -220,19 +211,16 @@ class AlunoVisualizarAulaScreen(Screen):
         )
         popup.open()
 
-    def abrir_arquivo(self, caminho):
-        """Abre o arquivo selecionado"""
-        logger.info(f"Tentando abrir arquivo: {caminho}")
-        if os.path.exists(caminho):
-            try:
-                # Tenta abrir o arquivo com o programa padrão
-                os.startfile(caminho)  # Windows
-                # Para outros sistemas, use subprocess.Popen(['xdg-open', caminho]) ou webbrowser.open(caminho)
-            except Exception as e:
-                logger.error(f"Erro ao abrir arquivo {caminho}: {e}")
-                self.mostrar_erro("Erro ao abrir arquivo. Verifique se o aplicativo associado está instalado.")
-        else:
-             self.mostrar_erro("Arquivo não encontrado.")
+    def abrir_arquivo(self, arquivo):
+        """Abre o arquivo (hospedado no servidor) no navegador/leitor do aparelho"""
+        import webbrowser
+        url = api.url_arquivo(arquivo["id"])
+        logger.info(f"Abrindo arquivo: {arquivo.get('nome')} ({url})")
+        try:
+            webbrowser.open(url, autoraise=True)
+        except Exception as e:
+            logger.error(f"Erro ao abrir arquivo {url}: {e}")
+            self.mostrar_erro("Erro ao abrir o arquivo. Verifique sua conexão com a internet.")
 
     def abrir_link(self, url):
         """Abre o link selecionado"""

@@ -1,6 +1,7 @@
 # screens/aluno_lista_professores.py
 import os
 import logging
+from services.api_client import api
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -108,38 +109,19 @@ class AlunoListaProfessoresScreen(Screen):
 
         try:
             logger.debug("3. Iniciando carregamento de pares professor/disciplina")
-            import json
-            import os
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-            logger.debug(f"3. Tentando carregar professores de: {professores_file}")
-
-            professores = []
-            if os.path.exists(professores_file):
-                logger.debug(f"3. Arquivo {professores_file} encontrado.")
-                with open(professores_file, 'r', encoding='utf-8') as f:
-                    try:
-                        conteudo_bruto = f.read()
-                        logger.debug(f"3. Conteúdo bruto do arquivo (primeiros 500 chars): {conteudo_bruto[:500]}")
-                        professores = json.loads(conteudo_bruto)
-                        logger.debug(f"3. Professores carregados via json.loads: {professores}")
-                    except json.JSONDecodeError as je:
-                        logger.error(f"3. Erro ao decodificar JSON em {professores_file}: {je}")
-                        self._adicionar_mensagem(self.professores_disciplinas_layout, "Erro no formato do arquivo de professores.", nivel="erro")
-                        logger.debug("--- FINALIZANDO carregar_professores_disciplinas (ERRO JSON) ---")
-                        return
-                logger.info(f"3. Total de professores carregados: {len(professores)}")
-            else:
-                logger.warning(f"3. Arquivo {professores_file} NÃO encontrado.")
-                self._adicionar_mensagem(self.professores_disciplinas_layout, "Arquivo de professores não encontrado.", nivel="erro")
-                logger.debug("--- FINALIZANDO carregar_professores_disciplinas (ARQUIVO NÃO ENCONTRADO) ---")
+            # Professores vêm do servidor (leitura pública, não precisa de login)
+            sucesso, resultado = api.listar_professores()
+            if not sucesso:
+                logger.warning(f"3. Falha ao carregar professores: {resultado}")
+                self._adicionar_mensagem(self.professores_disciplinas_layout, resultado, nivel="erro")
                 return
+            professores = resultado
+            logger.info(f"3. Total de professores carregados: {len(professores)}")
 
             if not professores:
-                logger.debug("4. Nenhum professor encontrado no arquivo ou arquivo vazio.")
-                self._adicionar_mensagem(self.professores_disciplinas_layout, "Nenhum professor cadastrado no momento.", nivel="info")
-                logger.debug("--- FINALIZANDO carregar_professores_disciplinas (NENHUM PROFESSOR) ---")
+                self._adicionar_mensagem(self.professores_disciplinas_layout,
+                                         "Nenhum professor cadastrado no momento.", nivel="info")
                 return
-            logger.debug("4. OK: Lista de professores NÃO está vazia.")
 
             # Verificar estrutura dos dados e criar pares
             logger.debug("5. Verificando estrutura dos dados dos professores...")

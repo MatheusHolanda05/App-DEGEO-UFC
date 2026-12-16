@@ -56,13 +56,12 @@ def _anexar(db: Session, aula: Aula, arquivos: list[UploadFile]):
             raise HTTPException(413, f"{up.filename} excede {settings.max_upload_bytes // 1024 // 1024} MB")
         ctype = up.content_type or "application/octet-stream"
         chave = storage.salvar(aula.id, up.filename, up.file, ctype)
-        db.add(ArquivoAula(aula_id=aula.id, nome=storage.nome_seguro(up.filename), chave=chave,
-                           tamanho=tamanho, content_type=ctype))
+        aula.arquivos.append(ArquivoAula(nome=storage.nome_seguro(up.filename), chave=chave,
+                                         tamanho=tamanho, content_type=ctype))
 
 
 @router.get("/aulas", response_model=list[AulaOut])
-def listar(professor_id: Optional[int] = None, _: Usuario = Depends(usuario_atual),
-           db: Session = Depends(get_db)):
+def listar(professor_id: Optional[int] = None, db: Session = Depends(get_db)):
     q = db.query(Aula)
     if professor_id:
         q = q.filter(Aula.professor_id == professor_id)
@@ -70,7 +69,7 @@ def listar(professor_id: Optional[int] = None, _: Usuario = Depends(usuario_atua
 
 
 @router.get("/aulas/{aula_id}", response_model=AulaOut)
-def obter(aula_id: int, _: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def obter(aula_id: int, db: Session = Depends(get_db)):
     a = db.get(Aula, aula_id)
     if not a:
         raise HTTPException(404, "Aula não encontrada")
@@ -142,7 +141,7 @@ def comentar(aula_id: int, dados: ComentarioIn, u: Usuario = Depends(usuario_atu
 
 
 @router.get("/arquivos/{arquivo_id}")
-def baixar(arquivo_id: int, _: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def baixar(arquivo_id: int, db: Session = Depends(get_db)):
     a = db.get(ArquivoAula, arquivo_id)
     if not a:
         raise HTTPException(404, "Arquivo não encontrado")

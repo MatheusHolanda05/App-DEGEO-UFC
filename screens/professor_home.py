@@ -7,7 +7,7 @@ from kivy.uix.widget import Widget
 from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 import os
-import json
+from services.api_client import api
 from utils.aulas_manager import AulasManager
 # Import correto do AtualizacoesManager (certifique-se de que o arquivo exista)
 from utils.atualizacoes_manager import AtualizacoesManager # ✅ VERIFICAR SE O ARQUIVO EXISTE
@@ -186,81 +186,15 @@ class ProfessorHomeScreen(Screen):
             logger.error(f"Erro ao abrir tela de visualização de aulas: {e}", exc_info=True)
 
     def _confirmar_exclusao_conta(self):
-        """Executa a exclusão da conta do professor após confirmação"""
-        try:
-            # ✅ CORREÇÃO: Obter o email do professor logado de forma segura
-            # Supondo que você tenha um atributo self.nome_professor ou self.professor_logado
-            # Você precisa ter acesso ao email do professor logado.
-            # Uma forma comum é passar o email durante o login e armazená-lo.
-            # Se você não tiver self.email, você precisa obtê-lo de outra forma.
-            # Vamos supor que você tenha self.nome_professor e possa buscá-lo no arquivo.
-
-            # Verificar se o nome do professor está disponível
-            if not hasattr(self, 'nome_professor') or not self.nome_professor:
-                logger.error("Nome do professor não encontrado para exclusão.")
-                self.mostrar_erro("Erro ao identificar professor para exclusão.") # ✅ CORREÇÃO: Usar mostrar_erro
-                return
-
-            # Carregar os professores do arquivo
-            professores = self.carregar_professores()
-
-            # ✅ CORREÇÃO: Encontrar o professor pelo nome em vez do email
-            # Isso pressupõe que o nome seja único. Se não for, você precisa usar o ID ou email.
-            # Vamos tentar pelo nome primeiro.
-            professor_atual = next((p for p in professores if p.get("nome", "").strip() == self.nome_professor.strip()), None)
-
-            # Se não encontrar pelo nome, tentar carregar o email de outra forma
-            # (por exemplo, se você o passou durante o login e armazenou em outro lugar)
-            if not professor_atual:
-                 # Tentativa alternativa: Se você tiver acesso ao email de outra forma
-                 # (por exemplo, se estiver armazenado em uma variável global ou em um manager)
-                 # Substitua 'self.email_alternativo' pelo nome correto do atributo, se existir.
-                 email_professor = getattr(self, 'email_professor', None) # Exemplo de atributo alternativo
-                 if email_professor:
-                      professor_atual = next((p for p in professores if p.get("email", "").strip().lower() == email_professor.strip().lower()), None)
-
-            # Se ainda não encontrar, mostrar erro
-            if not professor_atual:
-                logger.error(f"Professor '{self.nome_professor}' não encontrado para exclusão.")
-                self.mostrar_erro("Professor não encontrado para exclusão.") # ✅ CORREÇÃO: Usar mostrar_erro
-                return
-
-            # Obter o ID ou email do professor para exclusão
-            professor_id = professor_atual.get("id")
-            professor_email = professor_atual.get("email", "").strip().lower()
-
-            if not professor_id and not professor_email:
-                logger.error("ID ou email do professor não encontrado para exclusão.")
-                self.mostrar_erro("Dados do professor incompletos para exclusão.") # ✅ CORREÇÃO: Usar mostrar_erro
-                return
-
-            # Remover o professor da lista
-            # Filtrar a lista para excluir o professor
-            professores_atualizados = [p for p in professores if not (
-                (professor_id and p.get("id") == professor_id) or
-                (professor_email and p.get("email", "").strip().lower() == professor_email)
-            )]
-
-            # Salvar a lista atualizada
-            self.salvar_professores(professores_atualizados)
-
-            # Remover as aulas do professor (se aplicável)
-            # Nota: Certifique-se de que o método excluir_aulas_do_professor exista em AulasManager
-            # ou implemente a lógica aqui.
-            # sucesso_aulas, mensagem_aulas = self.aulas_manager.excluir_aulas_do_professor(self.nome_professor)
-            # if not sucesso_aulas:
-            #     logger.warning(f"Falha ao excluir aulas do professor: {mensagem_aulas}")
-            #     # Você pode decidir se quer continuar com a exclusão da conta mesmo assim
-
-            logger.info(f"Conta do professor '{self.nome_professor}' excluída com sucesso.")
-            self.mostrar_sucesso("Conta excluída com sucesso!") # ✅ CORREÇÃO: Usar mostrar_sucesso
-
-            # Voltar para a tela de login após um curto período
+        """Exclui a conta do professor (e as aulas dele) no servidor, após confirmação"""
+        sucesso, mensagem = api.excluir_conta()
+        if sucesso:
+            logger.info(f"Conta do professor '{getattr(self, 'nome_professor', '')}' excluída com sucesso.")
+            self.mostrar_sucesso("Conta excluída com sucesso!")
             Clock.schedule_once(lambda dt: self.voltar_para_login(None), 2)
-
-        except Exception as e:
-            logger.error(f"Erro ao excluir conta: {e}", exc_info=True)
-            self.mostrar_erro(f"Erro ao excluir conta: {str(e)}") # ✅ CORREÇÃO: Usar mostrar_erro
+        else:
+            logger.error(f"Erro ao excluir conta: {mensagem}")
+            self.mostrar_erro(mensagem)
 
     def excluir_conta(self, instance):
         """Solicita confirmação antes de excluir a conta do professor"""
@@ -378,40 +312,6 @@ class ProfessorHomeScreen(Screen):
         popup_ref = popup
         popup.open()
 
-    def carregar_professores(self):
-        """Carrega a lista de professores do arquivo JSON"""
-        try:
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-            logger.debug(f"Tentando carregar professores de: {professores_file}")
-
-            if not os.path.exists(professores_file):
-                logger.warning(f"Arquivo {professores_file} não existe")
-                return []
-
-            with open(professores_file, "r") as f:
-                professores = json.load(f)
-                logger.info(f"Carregados {len(professores)} professores do arquivo")
-                return professores
-        except Exception as e:
-            logger.error(f"Erro ao carregar professores: {str(e)}", exc_info=True)
-            return []
-
-    def salvar_professores(self, professores):
-        """Salva a lista de professores no arquivo JSON"""
-        try:
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-
-            # Cria o diretório se não existir
-            os.makedirs(os.path.dirname(professores_file), exist_ok=True)
-
-            with open(professores_file, "w") as f:
-                json.dump(professores, f, indent=2)
-
-            logger.info(f"Salvou {len(professores)} professores no arquivo")
-        except Exception as e:
-            logger.error(f"Erro ao salvar professores: {str(e)}", exc_info=True)
-            self.mostrar_erro("Erro ao salvar cadastro. Tente novamente.")
-
     def mostrar_erro(self, mensagem):
         """Mostra uma mensagem de erro"""
         from kivy.uix.popup import Popup
@@ -435,6 +335,7 @@ class ProfessorHomeScreen(Screen):
     def voltar_para_login(self, instance):
         """Volta para a tela de login"""
         logger.info("Voltando para a tela de login")
+        api.logout()
         self.manager.current = 'login'
 
     def atualizar_badges(self, dt=None):

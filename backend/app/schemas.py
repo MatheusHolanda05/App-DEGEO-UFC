@@ -8,7 +8,7 @@ class CadastroIn(BaseModel):
     nome: str = Field(min_length=2, max_length=100)
     email: EmailStr
     senha: str = Field(min_length=6, max_length=64)
-    tipo: str = Field(pattern="^(aluno|professor)$")
+    tipo: str = Field(default="professor", pattern="^professor$")
     genero: Optional[str] = None
     disciplina: Optional[str] = None
     codigo_convite: Optional[str] = None  # obrigatorio para professor

@@ -6,9 +6,7 @@ from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.clock import Clock
-import os
-import json
-import hashlib
+from services.api_client import api
 import logging
 
 # Configurar logging
@@ -133,50 +131,29 @@ class ProfessorLoginScreen(Screen):
         self.add_widget(main_layout)
     
     def fazer_login(self, instance):
-        """Realiza o login do professor"""
+        """Realiza o login do professor no servidor"""
         email = self.input_email.text.strip().lower()
         senha = self.input_senha.text.strip()
-        
+
         if not email or not senha:
             self.mostrar_erro("Email e senha são obrigatórios")
             return
-        
-        professores = self.carregar_professores()
-        
-        # Verifica se há professores cadastrados
-        if not professores:
-            # ✅ CORREÇÃO: Cria o arquivo se não existir com um professor de exemplo
-            logger.warning("Nenhum professor encontrado. Criando arquivo com professor de exemplo.")
-            senha_hash = hashlib.sha256("123456".encode()).hexdigest()
-            professores = [{
-                "nome": "Professor Exemplo",
-                "email": "professor@ufc.br",
-                "senha_hash": senha_hash
-            }]
-            self.salvar_professores(professores)
-        
-        # Comparação case-insensitive
-        professor = next((p for p in professores if p.get("email", "").lower() == email), None)
-        
-        if not professor:
-            self.mostrar_erro("Email ou senha incorretos")
+
+        sucesso, resultado = api.login(email, senha)
+        if not sucesso:
+            self.mostrar_erro(resultado)
             return
-        
-        # Verifica a senha (comparação segura)
-        senha_hash = hashlib.sha256(senha.encode()).hexdigest()
-        if senha_hash != professor["senha_hash"]:
-            self.mostrar_erro("Email ou senha incorretos")
-            return
-        
+
+        professor = resultado
         logger.info(f"Login bem-sucedido para professor: {professor['nome']}")
-        
+
         # Armazena o nome do professor para uso posterior
         home_screen = self.manager.get_screen('professor_home')
         home_screen.nome_professor = professor['nome']
-        
+
         # Vai para a tela inicial do professor
         self.manager.current = 'professor_home'
-    
+
     def ir_para_recuperar_senha(self, instance):
         """Vai para a tela de recuperação de senha"""
         self.manager.current = 'professor_recuperar_senha'
@@ -189,49 +166,6 @@ class ProfessorLoginScreen(Screen):
     def voltar_para_login(self, instance):
         """Volta para a tela de login"""
         self.manager.current = 'login'
-    
-    def carregar_professores(self):
-        """Carrega a lista de professores do arquivo JSON"""
-        try:
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-            logger.debug(f"Tentando carregar professores de: {professores_file}")
-            
-            # ✅ CORREÇÃO: Garante que o diretório existe
-            data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-            if not os.path.exists(data_dir):
-                logger.info(f"Criando diretório de dados: {data_dir}")
-                os.makedirs(data_dir, exist_ok=True)
-            
-            if not os.path.exists(professores_file):
-                logger.warning(f"Arquivo {professores_file} não existe")
-                return []
-            
-            with open(professores_file, "r") as f:
-                professores = json.load(f)
-                logger.info(f"Carregados {len(professores)} professores do arquivo")
-                return professores
-        except Exception as e:
-            logger.error(f"Erro ao carregar professores: {str(e)}", exc_info=True)
-            return []
-    
-    def salvar_professores(self, professores):
-        """Salva a lista de professores no arquivo JSON"""
-        try:
-            professores_file = os.path.join(os.path.dirname(__file__), "..", "data", "professores.json")
-            
-            # ✅ CORREÇÃO: Garante que o diretório existe
-            data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-            if not os.path.exists(data_dir):
-                logger.info(f"Criando diretório de dados: {data_dir}")
-                os.makedirs(data_dir, exist_ok=True)
-            
-            with open(professores_file, "w") as f:
-                json.dump(professores, f, indent=2)
-            
-            logger.info(f"Salvou {len(professores)} professores no arquivo")
-        except Exception as e:
-            logger.error(f"Erro ao salvar professores: {str(e)}", exc_info=True)
-            self.mostrar_erro("Erro ao salvar cadastro. Tente novamente.")
     
     def mostrar_erro(self, mensagem):
         """Mostra uma mensagem de erro"""

@@ -7,12 +7,8 @@ from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.clock import Clock
 import time
-import random  # ✅ CORREÇÃO: Importação necessária
 import logging
-import json  # Adicionado para carregar professores
-import smtplib
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+from services.api_client import api
 
 # Configurar logging
 logger = logging.getLogger('degeo_app')
@@ -144,83 +140,34 @@ class ProfessorCodigoRecuperacaoScreen(Screen):
             self.instrucoes.text = f"Digite o código de 6 dígitos enviado para seu email. Tempo restante: {minutos:02d}:{segundos:02d}"
     
     def verificar_codigo(self, instance):
-        """Verifica se o código digitado está correto"""
-        codigo_digitado = self.input_codigo.text
-        
-        if time.time() > self.tempo_expiracao:
-            self.mostrar_erro("O código expirou. Por favor, solicite um novo código.")
+        """Confere o código digitado com o servidor"""
+        codigo_digitado = self.input_codigo.text.strip()
+
+        if len(codigo_digitado) != 6 or not codigo_digitado.isdigit():
+            self.mostrar_erro("Digite o código de 6 dígitos enviado para seu email.")
             return
-        
-        if codigo_digitado == self.codigo:
-            # Código correto
+
+        sucesso, mensagem = api.verificar_codigo(self.email, codigo_digitado)
+        if sucesso:
+            self.codigo = codigo_digitado  # a nova senha só é aceita com este código
             self.ir_para_nova_senha()
         else:
-            self.mostrar_erro("Código incorreto. Tente novamente.")
-    
+            self.mostrar_erro(mensagem)
+
     def reenviar_codigo(self, instance):
-        """Reenvia o código de recuperação"""
-        # ✅ CORREÇÃO: random já está importado
-        self.codigo = str(random.randint(100000, 999999))
-        self.tempo_expiracao = time.time() + 600  # 10 minutos para expirar
-        
-        # ✅ CORREÇÃO: Enviar código de forma real
-        sucesso, mensagem = self.enviar_codigo_real(self.email)
-        
+        """Pede ao servidor um novo código (invalida o anterior)"""
+        sucesso, mensagem = api.recuperar_senha(self.email)
         if sucesso:
-            self.mostrar_sucesso(f"Novo código enviado para {self.email}.")
+            self.tempo_expiracao = time.time() + 600
+            self.mostrar_sucesso(f"Se o email estiver cadastrado, enviamos um novo código para {self.email}.")
         else:
             self.mostrar_erro(mensagem)
-    
-    def enviar_codigo_real(self, email):
-        """Envia o código de recuperação por email de forma real"""
-        logger.info(f"Tentando reenviar código de recuperação para {email}")
-        
-        try:
-            # Configurações do email
-            SMTP_SERVER = "smtp.gmail.com"
-            SMTP_PORT = 587
-            SMTP_USER = "teteusandrade9705@gmail.com"
-            SMTP_PASSWORD = "jquu vrmt emlp tnlu"
-            
-            # Criar mensagem
-            msg = MIMEMultipart()
-            msg['From'] = SMTP_USER
-            msg['To'] = email
-            msg['Subject'] = "Código de Recuperação - DEGEO App"
-            
-            corpo = f"""
-            Olá,
-            
-            Você solicitou a recuperação de senha para o DEGEO App.
-            
-            Seu código de recuperação é: {self.codigo}
-            
-            Este código expirará em 10 minutos.
-            
-            Se você não solicitou esta recuperação, ignore este email.
-            
-            Atenciosamente,
-            Equipe DEGEO
-            """
-            
-            msg.attach(MIMEText(corpo, 'plain'))
-            
-            # Enviar email
-            with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
-                server.starttls()
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.sendmail(SMTP_USER, email, msg.as_string())
-            
-            logger.info(f"Novo código de recuperação enviado com sucesso para {email}")
-            return True, "Novo código enviado com sucesso!"
-        except Exception as e:
-            logger.error(f"Erro ao enviar novo código de recuperação: {str(e)}", exc_info=True)
-            return False, f"Erro ao enviar código: {str(e)}"
-    
+
     def ir_para_nova_senha(self):
         """Vai para a tela de nova senha"""
         screen = self.manager.get_screen('professor_nova_senha')
         screen.email = self.email
+        screen.codigo = self.codigo
         self.manager.current = 'professor_nova_senha'
     
     def mostrar_erro(self, mensagem):
