@@ -1,4 +1,5 @@
 import os
+import re
 
 
 def _bool(name, default="0"):
@@ -13,6 +14,8 @@ class Settings:
             url = "postgresql://" + url[len("postgres://"):]
         if url.startswith("postgresql://"):
             url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        # O pooler (PgBouncer) do Neon nao suporta channel_binding; remover evita falha/travamento
+        url = re.sub(r"([?&])channel_binding=[^&]*(&|$)", lambda m: m.group(1) if m.group(2) else "", url).rstrip("?&")
         self.database_url = url
         self.secret_key = os.getenv("SECRET_KEY", "")
         self.token_days = int(os.getenv("TOKEN_DAYS", "30"))

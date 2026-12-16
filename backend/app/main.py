@@ -18,7 +18,12 @@ log = logging.getLogger("degeo")
 async def lifespan(app: FastAPI):
     if len(settings.secret_key) < 16:
         raise RuntimeError("Defina SECRET_KEY (>= 16 caracteres) nas variáveis de ambiente.")
-    Base.metadata.create_all(engine)
+    try:
+        Base.metadata.create_all(engine)
+        app.state.db_ok = True
+    except Exception:
+        app.state.db_ok = False
+        log.exception("FALHA ao conectar/criar tabelas no banco (a API sobe mesmo assim; veja /saude/db)")
     os.makedirs(settings.upload_dir, exist_ok=True)
     scheduler = None
     if settings.enable_scraper:
@@ -45,3 +50,18 @@ for r in (auth.router, professores.router, aulas.router, notificacoes.router):
 @app.get("/saude", tags=["infra"])
 def saude():
     return {"status": "ok"}
+
+
+@app.get("/saude/db", tags=["infra"])
+def saude_db():
+    from sqlalchemy import text
+    from .database import engine as eng
+    try:
+        with eng.connect() as c:
+            c.execute(text("SELECT 1"))
+        if not getattr(app.state, "db_ok", True):
+            Base.metadata.create_all(eng)
+            app.state.db_ok = True
+        return {"banco": "ok"}
+    except Exception as e:
+        return {"banco": "erro", "detalhe": type(e).__name__}
