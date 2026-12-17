@@ -22,3 +22,6 @@ backend/test_uploads/
 # Buildozer
 .buildozer/
 bin/
+
+# Gerado a partir do google-services.json (tools/gerar_firebase_xml.py)
+android_res/
